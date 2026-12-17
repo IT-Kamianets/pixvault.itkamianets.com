@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PhotoStock</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body { background: #111318; color: #f3f4f6; padding: 14px; }
+    header { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 14px; }
+    h1 { font-size: 20px; font-weight: 700; }
+    .tabs { display: flex; gap: 8px; }
+    .tab-btn { padding: 7px 12px; border-radius: 8px; border: 1px solid #2a2f3a; background: #1b1f27; color: #cbd5e1; cursor: pointer; font-size: 13px; }
+    .tab-btn.active { background: #2563eb; border-color: #2563eb; color: #fff; }
+    .search-box { display: flex; gap: 8px; margin-bottom: 14px; }
+    input { flex: 1; padding: 10px 12px; border-radius: 10px; border: 1px solid #2a2f3a; background: #1b1f27; color: #fff; font-size: 14px; }
+    .search-btn { padding: 10px 16px; border-radius: 10px; border: none; background: #2563eb; color: #fff; font-weight: 600; cursor: pointer; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 12px; }
+    .card { background: #1b1f27; border: 1px solid #2a2f3a; border-radius: 12px; overflow: hidden; display: flex; flex-direction: column; }
+    .card img { width: 100%; height: 150px; object-fit: cover; display: block; background: #0f172a; }
+    .card-body { padding: 8px; display: flex; flex-direction: column; gap: 8px; flex: 1; justify-content: space-between; }
+    .author { font-size: 12px; color: #94a3b8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .actions { display: flex; gap: 6px; }
+    .btn { flex: 1; padding: 7px 8px; border-radius: 8px; border: 1px solid #334155; background: #242936; color: #f8fafc; font-size: 12px; cursor: pointer; text-align: center; text-decoration: none; }
+    .btn.fav.saved { background: #dc2626; border-color: #dc2626; color: #fff; }
+    .status { text-align: center; color: #94a3b8; padding: 24px 8px; font-size: 14px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>PhotoStock</h1>
+    <div class="tabs">
+      <button id="tabSearch" class="tab-btn active" onclick="switchTab('search')">Пошук</button>
+      <button id="tabFav" class="tab-btn" onclick="switchTab('fav')">Обране (<span id="favCount">0</span>)</button>
+    </div>
+  </header>
+
+  <div id="searchBar" class="search-box">
+    <input id="searchInput" type="text" placeholder="Пошук фото (наприклад: car, nature, city)..." onkeydown="if(event.key==='Enter') searchPhotos()" />
+    <button class="search-btn" onclick="searchPhotos()">Знайти</button>
+  </div>
+
+  <div id="status" class="status"></div>
+  <div id="gallery" class="grid"></div>
+
+  <script>
+    const API_KEY = '59078295-e34513d85793f6beba7ccc690';
+    const FAV_KEY = 'photostock_favorites_v1';
+    let currentTab = 'search';
+    let currentItems = [];
+
+    function getFavorites() {
+      try {
+        return JSON.parse(localStorage.getItem(FAV_KEY) || '[]');
+      } catch {
+        return [];
+      }
+    }
+
+    function saveFavorites(list) {
+      localStorage.setItem(FAV_KEY, JSON.stringify(list));
+      updateFavCounter();
+    }
+
+    function updateFavCounter() {
+      document.getElementById('favCount').textContent = getFavorites().length;
+    }
+
+    function isFavorite(id) {
+      return getFavorites().some(item => String(item.id) === String(id));
+    }
+
+    function toggleFavorite(id) {
+      const favs = getFavorites();
+      const idx = favs.findIndex(item => String(item.id) === String(id));
+      if (idx >= 0) {
+        favs.splice(idx, 1);
+      } else {
+        const found = currentItems.find(item => String(item.id) === String(id));
+        if (found) favs.push(found);
+      }
+      saveFavorites(favs);
+      if (currentTab === 'fav') {
+        renderList(getFavorites(), 'Список обраного порожній.');
+      } else {
+        renderList(currentItems, 'Нічого не знайдено.');
+      }
+    }
+
+    function downloadPhoto(url, filename) {
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      a.target = '_blank';
+      a.rel = 'noopener';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    }
+
+    function renderList(items, emptyText) {
+      const gallery = document.getElementById('gallery');
+      const status = document.getElementById('status');
+      gallery.innerHTML = '';
+
+      if (!items || items.length === 0) {
+        status.textContent = emptyText;
+        return;
+      }
+
+      status.textContent = '';
+      items.forEach(photo => {
+        const saved = isFavorite(photo.id);
+        const card = document.createElement('div');
+        card.className = 'card';
+        card.innerHTML = `
+          <img src="${photo.webformatURL}" alt="${photo.tags || 'Photo'}" loading="lazy" />
+          <div class="card-body">
+            <div class="author">${photo.user || 'Pixabay'}</div>
+            <div class="actions">
+              <button class="btn fav ${saved ? 'saved' : ''}" onclick="toggleFavorite('${photo.id}')">
+                ${saved ? 'У вибраному' : 'В обране'}
+              </button>
+              <button class="btn" onclick="downloadPhoto('${photo.largeImageURL || photo.webformatURL}', 'photostock_${photo.id}.jpg')">
+                Скачати
+              </button>
+            </div>
+          </div>
+        `;
+        gallery.appendChild(card);
+      });
+    }
+
+    async function searchPhotos() {
+      const query = document.getElementById('searchInput').value.trim() || 'nature';
+      const status = document.getElementById('status');
+      document.getElementById('gallery').innerHTML = '';
+      status.textContent = 'Завантаження фото...';
+
+      try {
+        const url = `https://pixabay.com/api/?key=${encodeURIComponent(API_KEY)}&q=${encodeURIComponent(query)}&image_type=photo&per_page=24&safesearch=true`;
+        const res = await fetch(url);
+        const data = await res.json();
+        currentItems = Array.isArray(data.hits) ? data.hits : [];
+        renderList(currentItems, 'За цим запитом нічого не знайдено.');
+      } catch (err) {
+        status.textContent = 'Помилка завантаження з Pixabay API. Перевір інтернет.';
+      }
+    }
+
+    function switchTab(tab) {
+      currentTab = tab;
+      document.getElementById('tabSearch').classList.toggle('active', tab === 'search');
+      document.getElementById('tabFav').classList.toggle('active', tab === 'fav');
+      document.getElementById('searchBar').style.display = tab === 'search' ? 'flex' : 'none';
+
+      if (tab === 'fav') {
+        renderList(getFavorites(), 'Список обраного поки порожній.');
+      } else {
+        renderList(currentItems, 'Введіть запит для пошуку.');
+      }
+    }
+
+    updateFavCounter();
+    searchPhotos();
+  </script>
+</body>
+</html>
